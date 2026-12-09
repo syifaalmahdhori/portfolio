@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Neon Racer</title>
+  <style>
+    :root{
+      --bg:#050716; --grid:#0b0f2b; --fg:#e9f1ff; --muted:#a6b3d9;
+      --neon1:#7c9cff; --neon2:#5b7dff; --neon3:#2bd576; --warn:#ff6b6b;
+    }
+    html,body{
+        height:100%; 
+        margin:0; 
+        font-family:system-ui,Segoe UI,Roboto,Inter,Arial,sans-serif; 
+        background:radial-gradient(1200px 800px at 0% -10%, rgba(124,156,255,.12), transparent 60%),radial-gradient(900px 600px at 100% 0%, rgba(43,213,118,.12), transparent 55%), var(--bg); color:var(--fg)
+    }
+    .wrap{
+        display:grid; 
+        place-items:center; 
+        min-height:100vh; 
+        padding:16px
+    }
+    .panel{
+        width:min(520px, 96vw); 
+        border:1px solid rgba(255,255,255,.08); 
+        background:linear-gradient(180deg,#0b1024,#080c1e); 
+        border-radius:18px; 
+        box-shadow:0 10px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06); 
+        padding:14px; 
+        position:relative; 
+        overflow:hidden
+    }
+    h1{
+        margin:0 0 8px; 
+        font-size:22px; 
+        letter-spacing:.3px
+    }
+    .meta{
+        margin:0 0 10px; 
+        color:var(--muted); 
+        font-size:13px
+    }
+    canvas{width:100%; 
+        height:auto; 
+        display:block; 
+        background:
+      linear-gradient(180deg, rgba(124,156,255,.08), rgba(43,213,118,.06)),
+      repeating-linear-gradient(0deg, #0c1230 0 10px, #0a0f28 10px 20px);
+      border-radius:14px; 
+      border:1px solid rgba(255,255,255,.08);
+      box-shadow:0 10px 30px rgba(0,0,0,.35), 0 0 40px rgba(124,156,255,.15) inset;
+    }
+    .hud{
+        display:flex; 
+        align-items:center; 
+        justify-content:space-between; 
+        gap:8px; 
+        margin-top:10px
+    }
+    .chip{
+        display:inline-flex; 
+        align-items:center; 
+        gap:8px; 
+        padding:8px 12px; 
+        border-radius:999px; 
+        border:1px solid rgba(255,255,255,.08); 
+        background:rgba(8,12,30,.7); 
+        box-shadow:inset 0 1px 0 rgba(255,255,255,.06)
+    }
+    .btn{
+        cursor:pointer
+    }
+    .btn:active{
+        transform:translateY(1px)
+    }
+    .controls{
+        display:flex; gap:8px}
+    .touch{
+        display:none}
+    .ctrls-desktop{
+        display:flex; gap:8px}
+
+    .controls .chip.btn {
+        color: #ffffff;               /* warna teks putih */
+        font-size: 15px;              /* sedikit lebih besar */
+        font-weight: 600;             /* biar tebal dikit */
+        letter-spacing: 0.3px;
+    }
+
+    .controls .chip.btn .icon {
+        font-size: 18px;              /* ikon sedikit lebih besar dari teks */
+        line-height: 1;
+        margin-right: 6px;
+    }
+
+    @media (max-width:640px){ .touch{display:flex} .ctrls-desktop{display:none} }
+
+    /* ====== Menus & overlays (revamped) ====== */
+    .overlay{
+      position:absolute; inset:14px; display:grid; place-items:center;
+      border-radius:14px;
+      background:
+        radial-gradient(1200px 800px at 80% -10%, rgba(124,156,255,.10), transparent 60%),
+        radial-gradient(900px 600px at 0% 100%, rgba(43,213,118,.10), transparent 55%),
+        linear-gradient(180deg, rgba(5,7,22,.72), rgba(5,7,22,.78));
+      backdrop-filter: blur(8px) saturate(120%);
+      border: 1px solid rgba(255,255,255,.10);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.07),
+        0 20px 50px rgba(0,0,0,.55);
+      opacity:0; 
+      pointer-events:none; 
+      transition:opacity .22s ease;
+      overflow:hidden;
+    }
+    .overlay::before{
+      content:""; position:absolute; inset:-40%;
+      background: conic-gradient(from 0deg at 50% 50%,
+        transparent 0 70%, rgba(124,156,255,.10) 72% 74%, transparent 76% 100%);
+      animation: overlaySweep 6s linear infinite;
+      pointer-events:none;
+    }
+    .overlay::after{
+      content:""; 
+      position:absolute; inset:0; 
+      border-radius:14px;
+      padding:1px; background: linear-gradient(90deg, #7c9cff33, #2bd57633, #5b7dff33);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor; 
+      mask-composite: exclude;
+      pointer-events:none;
+    }
+    .overlay.show{
+        opacity:1; pointer-events:auto
+    }
+    .overlay.show .menu{
+        animation: popIn .35s ease forwards
+    }
+
+    .menu{
+      display:flex; 
+      flex-direction:column; 
+      align-items:center; 
+      gap:14px;
+      width:min(440px, 92%); 
+      padding:18px; 
+      position:relative;
+      background:linear-gradient(180deg, rgba(12,16,40,.58), rgba(8,12,30,.62));
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:16px;
+      box-shadow:
+        0 10px 40px rgba(0,0,0,.35),
+        0 0 0 1px rgba(124,156,255,.10) inset;
+    }
+
+    .title{
+      font-weight:900; 
+      font-size:32px; 
+      letter-spacing:.6px; 
+      text-align:center;
+      background: linear-gradient(90deg, var(--neon1), var(--neon3));
+      -webkit-background-clip:text; 
+      background-clip:text; 
+      color:transparent;
+      text-shadow: 0 0 22px rgba(124,156,255,.35), 0 0 48px rgba(43,213,118,.25);
+      animation: glowPulse 2.6s ease-in-out infinite;
+    }
+    .subtitle{
+        color:var(--muted); 
+        font-size:13px; 
+        margin-top:-6px; 
+        text-align:center
+    }
+
+    .menu-row{
+        display:flex; 
+        flex-wrap:wrap; 
+        gap:10px; 
+        justify-content:center
+    }
+
+    .menu .chip{
+      width:100%; 
+      justify-content:center; 
+      font-weight:700;
+      background: linear-gradient(180deg, rgba(18,24,56,.85), rgba(10,14,36,.9));
+    }
+
+    .menu .chip.btn{
+      position:relative; 
+      padding:12px 16px; 
+      font-size:15px;
+      border:1px solid rgba(124,156,255,.25);
+      box-shadow:
+        0 8px 22px rgba(0,0,0,.35),
+        0 0 0 1px rgba(255,255,255,.06) inset;
+      transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+    }
+    .menu .chip.btn:hover{
+      transform: translateY(-1px);
+      border-color: rgba(124,156,255,.45);
+      box-shadow:
+        0 14px 30px rgba(0,0,0,.45),
+        0 0 14px rgba(124,156,255,.28) inset,
+        0 0 24px rgba(124,156,255,.22);
+    }
+    .menu .chip.btn::after{
+      content:""; 
+      position:absolute; 
+      inset:0; 
+      border-radius:999px;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.18), transparent);
+      transform: translateX(-120%);
+      transition: transform .45s ease;
+    }
+    .menu .chip.btn:hover::after{ transform: translateX(120%) }
+
+    .history{
+      width:100%; 
+      max-height:180px; 
+      overflow:auto; 
+      border-radius:12px;
+      border:1px solid rgba(255,255,255,.08);
+      background:linear-gradient(180deg, rgba(8,12,30,.45), rgba(8,12,30,.6));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+    }
+    .history h3{
+        margin:10px 12px 6px; 
+        font-size:13px; 
+        color:var(--muted)
+    }
+    .history ul{
+        list-style:none; 
+        padding:0 12px 10px; 
+        margin:0
+    }
+    .history li{ 
+        padding:9px 6px; 
+        border-bottom:1px dashed rgba(255,255,255,.06) 
+    }
+    .history li:last-child{border-bottom:none}
+    .history li b{ color:#e9f1ff }
+    .muted{color:var(--muted)}
+
+    .go-score{ 
+        margin-top:4px; 
+        color:var(--muted); 
+        font-size:14px; }
+
+    #gameover-overlay .menu{
+      background:linear-gradient(180deg, rgba(15,20,54,.62), rgba(8,12,30,.72));
+      box-shadow:
+        0 20px 60px rgba(0,0,0,.55),
+        0 0 0 1px rgba(124,156,255,.18) inset,
+        0 0 80px rgba(255,107,107,.10);
+    }
+    #gameover-overlay .title{
+      background: linear-gradient(90deg, var(--warn), var(--neon2));
+      -webkit-background-clip:text; 
+      background-clip:text; 
+      color:transparent;
+      text-shadow: 0 0 28px rgba(255,107,107,.35), 0 0 52px rgba(91,125,255,.25);
+    }
+    .go-actions{
+        display:flex; 
+        gap:10px; 
+        margin-top:10px
+    }
+    .go-actions .chip{
+      font-weight:700; 
+      min-width:140px; 
+      justify-content:center;
+      border-color: rgba(255,255,255,.15);
+    }
+    .go-actions .chip.btn:hover{
+      box-shadow:
+        0 12px 30px rgba(0,0,0,.5),
+        0 0 18px rgba(255,107,107,.22) inset,
+        0 0 30px rgba(91,125,255,.20);
+    }
+
+    /* floating sparkles inside overlays */
+    .menu::before{
+      content:""; 
+      position:absolute; 
+      inset:0; 
+      pointer-events:none;
+      background:
+        radial-gradient(6px 6px at 20% 30%, rgba(124,156,255,.25), transparent 60%),
+        radial-gradient(6px 6px at 80% 60%, rgba(43,213,118,.22), transparent 60%),
+        radial-gradient(5px 5px at 40% 80%, rgba(255,255,255,.18), transparent 60%);
+      filter: blur(.2px);
+      animation: floatDots 8s ease-in-out infinite;
+      border-radius: inherit;
+    }
+
+    /* tiny confetti pieces (created via JS) */
+    .confetti{
+      position:absolute; 
+      top:10%; 
+      width:6px; 
+      height:10px; 
+      border-radius:2px;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,.25));
+      animation: confettiFall 1.5s ease-out forwards;
+      z-index: 2;
+    }
+
+    /* HUD buttons subtle neon (optional but nice) */
+    .controls .chip.btn{
+      border-color: rgba(124,156,255,.22);
+      background: linear-gradient(180deg, rgba(16,20,48,.85), rgba(10,14,36,.92));
+    }
+    .controls .chip.btn:hover{
+      box-shadow: 0 8px 22px rgba(0,0,0,.35), 0 0 12px rgba(124,156,255,.22) inset;
+      transform: translateY(-1px);
+    }
+
+    /* Animations */
+    @keyframes popIn{
+      from{ transform: translateY(8px) scale(.98); opacity:.0 }
+      to{ transform: translateY(0) scale(1); opacity:1 }
+    }
+    @keyframes glowPulse{
+      0%,100%{ text-shadow: 0 0 18px rgba(124,156,255,.30), 0 0 40px rgba(43,213,118,.18) }
+      50%    { text-shadow: 0 0 28px rgba(124,156,255,.55), 0 0 62px rgba(43,213,118,.30) }
+    }
+    @keyframes floatDots{
+      0%,100%{ transform: translateY(-2px) }
+      50%    { transform: translateY(2px) }
+    }
+    @keyframes overlaySweep{ to{ transform: rotate(1turn) } }
+    @keyframes confettiFall{
+      0%{ transform: translateY(-20px) rotate(0deg); opacity:1 }
+      100%{ transform: translateY(220px) rotate(360deg); opacity:0 }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="panel">
+      <h1>Neon Racer</h1>
+      <p class="meta">Gerakkan mobilmu, hindari lalu lintas neon, dan cetak skor tertinggi! Kontrol: ← → / A D, Spasi: jeda. Sentuh: tombol ➔.</p>
+
+      <!-- Canvas Game -->
+      <canvas id="game" width="480" height="720" aria-label="Neon Racer"></canvas>
+      <!-- HUD -->
+      <div class="hud">
+        <div class="chip">Skor: <b id="score">0</b></div>
+        <div class="chip">Kecepatan: <b id="speed">0</b></div>
+        <div class="controls ctrls-desktop">
+        <button class="chip btn" id="btn-restart">
+            <span class="icon">⟳</span> Restart
+        </button>
+        <button class="chip btn" id="btn-pause">
+            <span class="icon">⏸</span> Pause
+        </button>
+        <button class="chip btn" id="btn-fs">
+            <span class="icon">⛶</span> Fullscreen
+        </button>
+        <button class="chip btn" id="btn-mute">
+            <span class="icon">🔈</span> Mute
+        </button>
+        </div>
+
+        <div class="controls touch">
+          <button class="chip btn" id="left">◀</button>
+          <button class="chip btn" id="right">▶</button>
+          <button class="chip btn" id="pause">⏯</button>
+        </div>
+      </div>
+
+      <!-- ===== Main Menu Overlay ===== -->
+        <div id="menu-overlay" class="overlay show" role="dialog" aria-modal="true">
+        <div class="menu">
+            <div class="title">NEON RACER</div>
+            <div class="subtitle">Hindari mobil neon, kumpulkan poin, dan kalahkan rekor terbaikmu.</div>
+
+            <button class="chip btn" id="btn-start">
+            <span class="icon">▶</span> Mulai
+            </button>
+
+            <div class="menu-row">
+            <button class="chip btn" id="btn-toggle-audio">
+                <span class="icon">🔊</span> Suara: <span id="audio-state">On</span>
+            </button>
+            <button class="chip btn" id="btn-clear-history">
+                <span class="icon">🗑</span> Hapus Riwayat
+            </button>
+            </div>
+
+            <div class="history" aria-live="polite">
+            <h3>Riwayat Skor (10 terbaru)</h3>
+            <ul id="history-list"><li class="muted">Belum ada permainan.</li></ul>
+            </div>
+            <div class="subtitle">Kontrol: A/D atau ◀ ▶ untuk pindah lajur • Spasi untuk jeda</div>
+        </div>
+        </div>
+        <style>
+            /* === Tombol di main menu overlay === */
+                .menu .chip.btn {
+                color: #ffffff;              /* teks putih */
+                font-size: 16px;             /* agak lebih besar dari default */
+                font-weight: 600;
+                letter-spacing: 0.4px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;                    /* jarak ikon & teks */
+                text-transform: uppercase;   /* opsional: huruf besar */
+                }
+
+                .menu .chip.btn .icon {
+                font-size: 18px;             /* ikon sedikit lebih besar */
+                line-height: 1;
+                }
+
+                .menu .chip.btn:hover {
+                color: #7c9cff;              /* neon biru saat hover */
+                text-shadow: 0 0 10px rgba(124,156,255,.6);
+                }
+        </style>
+
+
+      <!-- ===== Game Over Overlay ===== -->
+        <div id="gameover-overlay" class="overlay" role="dialog" aria-modal="true">
+        <div class="menu" style="text-align:center">
+            <div class="title">GAME OVER</div>
+            <div class="go-score" id="go-score">Skor: 0 • Best: 0</div>
+            <div class="go-actions">
+            <button class="chip btn" id="btn-play-again">
+                <span class="icon"></span> Main Lagi
+            </button>
+            <button class="chip btn" id="btn-exit">
+                <span class="icon"></span> Keluar
+            </button>
+            </div>
+        </div>
+        </div>
+        <style>
+            /* === Tombol Game Over === */
+.go-actions .chip.btn {
+  color: #ffffff;              /* teks putih */
+  font-size: 16px;             /* sedikit lebih besar */
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;                    /* jarak antara ikon dan teks */
+  transition: all 0.15s ease;
+}
+
+.go-actions .chip.btn .icon {
+  font-size: 18px;             /* ikon sedikit lebih besar */
+  line-height: 1;
+}
+
+.go-actions .chip.btn:hover {
+  color: var(--warn);          /* jadi neon merah saat hover */
+  text-shadow: 0 0 12px rgba(255,107,107,.6);
+  transform: translateY(-2px);
+}
+
+        </style>
+
+    </div>
+  </div>
+
+  <script>
+    // ====== Core setup ======
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const uiScore = document.getElementById('score');
+    const uiSpeed = document.getElementById('speed');
+
+    // Overlays & menu controls
+    const menuOverlay = document.getElementById('menu-overlay');
+    const gameoverOverlay = document.getElementById('gameover-overlay');
+    const btnStart = document.getElementById('btn-start');
+    const btnPlayAgain = document.getElementById('btn-play-again');
+    const btnExit = document.getElementById('btn-exit');
+    const btnToggleAudioMenu = document.getElementById('btn-toggle-audio');
+    const audioState = document.getElementById('audio-state');
+    const btnClearHistory = document.getElementById('btn-clear-history');
+    const historyList = document.getElementById('history-list');
+    const goScore = document.getElementById('go-score');
+
+    // HUD buttons
+    const btnRestart = document.getElementById('btn-restart');
+    const btnPause = document.getElementById('btn-pause');
+    const btnFS = document.getElementById('btn-fs');
+    const btnMute = document.getElementById('btn-mute');
+
+    const W = canvas.width, H = canvas.height;
+
+    const lanes = 3; // jumlah lajur
+    const road = { x: 80, w: W-160 }; // margin kiri/kanan
+    const laneW = road.w / lanes;
+
+    // Player
+    const player = {
+      lane: 1,
+      y: H - 140,
+      w: 46, h: 90,
+      vx: 0,
+      targetX(){ return road.x + this.lane*laneW + laneW/2; },
+      x: 0,
+    };
+    player.x = player.targetX();
+
+    // Game state
+    let running = false, gameOver = false;
+    let score = 0, best = Number(localStorage.getItem('neonracer.best')||0);
+    let speed = 4; // kecepatan dasar
+    let t = 0; // waktu (ms)
+    const INVULN_MS = 200; // kebal singkat saat pindah lajur
+    player.invulnUntil = 0;
+
+    // Obstacles (mobil lain / penghalang)
+    const cars = [];
+    const pickups = []; // koin/power-up
+
+    // Pola spawn berbasis "row" agar selalu ada jalur kosong
+    const CAR_W = 52, CAR_H = 96;
+    const BASE_ROW_GAP = 190; // jarak dasar antar baris
+    let prevRowCount = 1; // setelah baris 2 mobil, baris berikutnya dipaksa 1 mobil
+    let lastRowLanes = new Set();
+    let safeLane = 1; // lajur aman yang dijaga kosong di setiap baris
+    let prevSafeLane = 1; // agar perpindahan lajur aman bergeser bertahap
+
+    function reset(){
+      cars.length = 0; pickups.length = 0; score = 0; speed = 4; t = 0; gameOver = false;
+      player.lane = 1; player.x = player.targetX(); player.invulnUntil = 0;
+      spawnInitial();
+      uiScore.textContent = '0';
+      uiSpeed.textContent = speed.toFixed(1);
+    }
+
+    function spawnInitial(){
+      prevRowCount = 1; lastRowLanes = new Set(); safeLane = 1; prevSafeLane = 1;
+      const gap = effRowGap();
+      for(let i=0;i<6;i++) spawnRow(-i*gap - 220);
+    }
+
+    function rand(min,max){ return Math.random()*(max-min)+min; }
+
+    function spawnRow(y){
+      // Hitung lajur aman untuk baris ini (geser -1..+1 agar bisa diikuti pemain)
+      const step = [-1,0,1][Math.floor(Math.random()*3)];
+      safeLane = Math.max(0, Math.min(lanes-1, prevSafeLane + step));
+      prevSafeLane = safeLane;
+
+      // Tentukan jumlah mobil (maks 2) dan jaga lajur aman tetap kosong
+      let count = Math.random() < 0.65 ? 1 : 2;
+      if(prevRowCount === 2) count = 1;
+
+      // Bias: di kecepatan tinggi, peluang tidak menggeser safe lane dinaikkan
+      if(speed > 10){
+        const r = Math.random();
+        if(r < 0.6) safeLane = prevSafeLane; // 60% tetap
+        else if(r < 0.8) safeLane = Math.max(0, Math.min(lanes-1, prevSafeLane + (Math.random()<0.5?-1:1)));
+        prevSafeLane = safeLane;
+      }
+      const lanePool = [0,1,2].filter(l=>l!==safeLane); // hanya lajur non-aman yang boleh diisi
+      for(let i=lanePool.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [lanePool[i],lanePool[j]]=[lanePool[j],lanePool[i]]; }
+      const chosen = lanePool.slice(0, count);
+
+      lastRowLanes = new Set(chosen);
+      prevRowCount = count;
+
+      for(let idx=0; idx<chosen.length; idx++){
+        const lane = chosen[idx];
+        const yBase = (y ?? -CAR_H - 20);
+        // Stagger: bila ada 2 mobil, beri offset vertikal agar ada celah diagonal
+        const yOffset = (chosen.length===2 && idx===1) ? (-50 - Math.min(40, speed*3)) : 0;
+        const car = {
+          lane,
+          x: road.x + lane*laneW + laneW/2,
+          y: yBase + yOffset,
+          w: CAR_W, h: CAR_H,
+          hue: Math.floor(rand(180, 300)),
+          glow: rand(6,20),
+          vy: rand(0.8, 1.4)
+        };
+        cars.push(car);
+      }
+      // 35% spawn pickup di lajur aman sebagai panduan jalur
+      if(Math.random()<0.35){
+        pickups.push({
+          lane: safeLane,
+          x: road.x + safeLane*laneW + laneW/2,
+          y: (y ?? -CAR_H - 20) - 36,
+          w: 26, h: 26,
+          t: 0
+        });
+      }
+    }
+
+    function maybeSpawn(){
+      // Spawn baris baru berdasarkan jarak efektif (dipengaruhi kecepatan)
+      const gap = effRowGap();
+      if(cars.length === 0){ spawnRow(-gap - CAR_H); return; }
+      const minY = cars.reduce((m,c)=>Math.min(m,c.y), Infinity);
+      if(minY > -gap*0.9){ spawnRow(minY - gap); }
+    }
+
+    // ====== Input ======
+    const keys = new Set();
+    window.addEventListener('keydown', e=>{
+      if(['ArrowLeft','ArrowRight','KeyA','KeyD','Space'].includes(e.code)) e.preventDefault();
+      keys.add(e.code);
+      if(e.code==='Space') togglePause();
+      if(['ArrowLeft','KeyA'].includes(e.code)) shiftLane(-1);
+      if(['ArrowRight','KeyD'].includes(e.code)) shiftLane(1);
+    });
+    window.addEventListener('keyup', e=> keys.delete(e.code));
+
+    document.getElementById('left').addEventListener('pointerdown', ()=> shiftLane(-1));
+    document.getElementById('right').addEventListener('pointerdown', ()=> shiftLane(1));
+    document.getElementById('pause').addEventListener('click', ()=> togglePause());
+
+    function shiftLane(dir){
+      if(gameOver) return;
+      const old = player.lane;
+      player.lane = Math.max(0, Math.min(lanes-1, player.lane + dir));
+      if(player.lane !== old){
+        // beri kebal singkat agar perpindahan lajur tidak "ketutup" tabrakan tidak adil
+        player.invulnUntil = t + INVULN_MS;
+      }
+    }
+
+    function togglePause(){
+      if(gameOver){ return; }
+      if(running){ running = false; draw(); }
+      else { running = true; countdown = 800; last = 0; requestAnimationFrame(loop); }
+    }
+
+    function drawCountdown(){
+      const n = countdown>800 ? 3 : countdown>400 ? 2 : 1;
+      ctx.save();
+      ctx.fillStyle = 'rgba(5,7,22,.6)'; ctx.fillRect(0,0,W,H);
+      ctx.shadowBlur = 18; ctx.shadowColor = 'rgba(124,156,255,.8)';
+      ctx.fillStyle = '#e9f1ff'; ctx.textAlign='center';
+      ctx.font = 'bold 64px system-ui, Segoe UI, Roboto';
+      ctx.fillText(n, W/2, H/2);
+      ctx.restore();
+    }
+
+    // ===== Pretty bits for overlays =====
+    const CONFETTI_COLORS = ['#7c9cff','#5b7dff','#2bd576','#ff6b6b','#e9f1ff'];
+
+    function burstConfetti(parent, n=80){
+      if(!parent) return;
+      const rect = parent.getBoundingClientRect();
+      for(let i=0;i<n;i++){
+        const el = document.createElement('i');
+        el.className = 'confetti';
+        el.style.left = (Math.random()*rect.width) + 'px';
+        el.style.top  = (rect.height*0.15 + Math.random()*rect.height*0.2) + 'px';
+        el.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+        el.style.transform = `translateY(-20px) rotate(${(Math.random()*360)|0}deg)`;
+        el.style.animationDuration = (1 + Math.random()*0.8).toFixed(2)+'s';
+        parent.appendChild(el);
+        setTimeout(()=> el.remove(), 1800);
+      }
+    }
+
+    // ====== Fullscreen & Audio ======
+    function toggleFullscreen(){
+      const el = document.documentElement;
+      if(!document.fullscreenElement){ el.requestFullscreen?.(); }
+      else { document.exitFullscreen?.(); }
+    }
+
+    let audioOn = true; let ac; let master;
+    function initAudio(){ try{
+      if(ac) return; ac = new (window.AudioContext||window.webkitAudioContext)();
+      master = ac.createGain(); master.gain.value = 0.15; master.connect(ac.destination);
+    }catch{} }
+
+    function tone(freq=440, dur=0.08, type='sine', vol=0.5){ if(!audioOn||!ac) return; const o=ac.createOscillator(), g=ac.createGain(); o.type=type; o.frequency.value=freq; o.connect(g); g.connect(master); g.gain.value=0; const t0=ac.currentTime; g.gain.linearRampToValueAtTime(vol, t0+0.005); g.gain.exponentialRampToValueAtTime(0.001, t0+dur); o.start(); o.stop(t0+dur+0.02); }
+    function sfxPickup(){ tone(880,0.08,'square',0.35); tone(1320,0.08,'square',0.25); }
+    function sfxCrash(){ tone(80,0.25,'triangle',0.5); }
+    function sfxTick(){ tone(520,0.03,'square',0.15); }
+    function toggleMute(){ audioOn = !audioOn; btnMute.textContent = audioOn ? '🔈 Mute' : '🔇 Unmute'; audioState.textContent = audioOn ? 'On' : 'Off'; }
+
+    // ====== Update & Draw ======
+    function update(dt){
+      if(!running || gameOver) return;
+      t += dt;
+      // tingkatkan kecepatan perlahan (lebih agresif setelah skor tinggi)
+      speed += dt*0.0006 * (1 + Math.min(2.5, score/2500));
+
+      // easing perpindahan lajur
+      const tx = player.targetX();
+      player.x += (tx - player.x) * Math.min(1, dt*0.02);
+
+      // update mobil lawan
+      for(const c of cars){ c.y += (speed + c.vy) * dt*0.06; }
+
+      // update pickup
+      for(const p of pickups){ p.y += speed * dt*0.06; p.t += dt; }
+
+      // buang yang lewat
+      for(let i=cars.length-1;i>=0;i--){ if(cars[i].y - cars[i].h/2 > H){ cars.splice(i,1); score+=10; sfxTick(); } }
+      for(let i=pickups.length-1;i>=0;i--){ if(pickups[i].y - 10 > H){ pickups.splice(i,1); } }
+
+      maybeSpawn();
+
+      // cek tabrakan mobil
+      for(const c of cars){
+        // Hitbox diperkecil untuk memberi ruang aman saat pindah lajur
+        const marginX = 10, marginY = 12;
+        const hitX = Math.abs(c.x - player.x) < (c.w+player.w)/2 - marginX;
+        const hitY = Math.abs(c.y - player.y) < (c.h+player.h)/2 - marginY;
+        if(hitX && hitY){
+          if(t <= player.invulnUntil) continue; // kebal saat transisi lajur
+          explode();
+          break;
+        }
+      }
+      // cek pickup
+      for(let i=pickups.length-1;i>=0;i--){
+        const p = pickups[i];
+        if(Math.abs(p.x - player.x) < (p.w+player.w)/2 - 6 && Math.abs(p.y - player.y) < (p.h+player.h)/2 - 6){
+          score += 100; sfxPickup(); pickups.splice(i,1);
+        }
+      }
+
+      uiScore.textContent = Math.floor(score);
+      uiSpeed.textContent = (speed).toFixed(1);
+    }
+
+    function draw(){
+      // latar jalan dengan garis lajur dan efek neon
+      ctx.clearRect(0,0,W,H);
+
+      // jalan
+      const rx = road.x, rw = road.w;
+      // tepi jalan
+      ctx.fillStyle = '#060a1f';
+      ctx.fillRect(rx-20, 0, rw+40, H);
+
+      // glow tepi
+      ctx.save();
+      ctx.shadowBlur = 24; ctx.shadowColor = 'rgba(124,156,255,.45)';
+      ctx.fillStyle = '#0b1130';
+      ctx.fillRect(rx-6, 0, 6, H);
+      ctx.fillRect(rx+rw, 0, 6, H);
+      ctx.restore();
+
+      // grid bergerak (garis putus-putus tengah tiap lajur)
+      const dashH = 40, gap = 30, offset = (t*0.25*speed) % (dashH+gap);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(255,255,255,.35)';
+      ctx.setLineDash([dashH, gap]);
+      for(let i=1;i<lanes;i++){
+        const x = rx + i*laneW;
+        ctx.beginPath();
+        ctx.moveTo(x, -offset); ctx.lineTo(x, H+dashH);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // mobil player
+      drawCar(player.x, player.y, player.w, player.h, 200, true);
+
+      // mobil lain
+      for(const c of cars){ drawCar(c.x, c.y, c.w, c.h, c.hue, false, c.glow); }
+
+      // pickup (koin)
+      for(const p of pickups){ drawPickup(p); }
+
+      // HUD atas (best)
+      ctx.save();
+      ctx.font = '14px system-ui, Segoe UI, Roboto';
+      ctx.fillStyle = 'rgba(166,179,217,.9)';
+      ctx.fillText(`Best: ${best}`, 12, 22);
+      ctx.restore();
+
+      if(gameOver){ /* overlay HTML yang tampilkan */ }
+      else if(!running){ /* dihandle menu overlay */ }
+    }
+
+    function drawCar(x,y,w,h,hue=200, isPlayer=false, glow=12){
+      ctx.save();
+      ctx.translate(x, y);
+      // Blink saat kebal
+      const invuln = isPlayer && (t <= (player.invulnUntil||0));
+      ctx.globalAlpha = invuln ? (0.6 + 0.4*Math.sin(t*0.02)) : 1;
+      ctx.shadowBlur = glow; ctx.shadowColor = `hsl(${hue} 100% 65% / .8)`;
+      const grad = ctx.createLinearGradient(0, -h/2, 0, h/2);
+      grad.addColorStop(0, `hsl(${hue} 80% 60%)`);
+      grad.addColorStop(1, `hsl(${hue} 90% 45%)`);
+      ctx.fillStyle = grad;
+      roundRect(-w/2, -h/2, w, h, 10);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.15)';
+      roundRect(-w/2+8, -h/2+18, w-16, h/2.2, 8); ctx.fill();
+      ctx.fillStyle = isPlayer ? '#2bd576' : '#ff6b6b';
+      ctx.fillRect(-w/2+6, -h/2+4, 12, 6);
+      ctx.fillRect(w/2-18, -h/2+4, 12, 6);
+      ctx.restore();
+    }
+
+    function roundRect(x,y,w,h,r){
+      const rr = Math.min(r, w/2, h/2);
+      ctx.beginPath();
+      ctx.moveTo(x+rr, y);
+      ctx.arcTo(x+w, y, x+w, y+h, rr);
+      ctx.arcTo(x+w, y+h, x, y+h, rr);
+      ctx.arcTo(x, y+h, x, y, rr);
+      ctx.arcTo(x, y, x+w, y, rr);
+      ctx.closePath();
+    }
+
+    function drawPickup(p){
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      const r = 13 + Math.sin(p.t*0.02)*2;
+      ctx.shadowBlur = 18; ctx.shadowColor = 'rgba(124,156,255,.8)';
+      ctx.fillStyle = 'rgba(124,156,255,.9)';
+      roundRect(-r, -r, r*2, r*2, 8); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      ctx.font = 'bold 14px system-ui, Segoe UI, Roboto';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('+', 0, 1);
+      ctx.restore();
+    }
+
+    function drawFlash(){
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,255,255,.15)';
+      ctx.fillRect(0,0,W,H);
+      ctx.restore();
+    }
+
+    function effRowGap(){
+      // Naikkan jarak antar baris mengikuti kecepatan (lebih besar dari sebelumnya)
+      return BASE_ROW_GAP + Math.min(320, speed * 14);
+    }
+
+    // ====== Game Loop ======
+    let last = 0; let countdown = 0; // ms
+    function loop(ts=0){
+      if(!running) return;
+      const dt = Math.min(32, ts - last || 16);
+      last = ts;
+      if(countdown>0){
+        countdown -= dt;
+        draw(); drawCountdown();
+        requestAnimationFrame(loop);
+        return;
+      }
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function start(){ reset(); running = true; last = 0; countdown = 1200; // 3..2..1 singkat
+      hideMenu(); hideGameOver();
+      requestAnimationFrame(loop);
+    }
+
+    // ====== Game Over & History ======
+    function explode(){
+      gameOver = true; running = false; sfxCrash();
+      best = Math.max(best, Math.floor(score));
+      localStorage.setItem('neonracer.best', best);
+      addHistory(Math.floor(score));
+      const flashes = 6;
+      for(let i=0;i<flashes;i++) setTimeout(()=>{ drawFlash(); }, i*60);
+      draw();
+      showGameOver();
+    }
+
+    function addHistory(s){
+      const key = 'neonracer.history';
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem(key)||'[]') } catch {}
+      arr.unshift({ score: Number(s)||0, at: new Date().toISOString() });
+      if(arr.length > 100) arr = arr.slice(0,100); // batasi 100 entri
+      localStorage.setItem(key, JSON.stringify(arr));
+      renderHistory();
+    }
+
+    function renderHistory(){
+      const key = 'neonracer.history';
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem(key)||'[]') } catch {}
+      historyList.innerHTML = '';
+      if(arr.length === 0){
+        historyList.innerHTML = '<li class="muted">Belum ada permainan.</li>';
+        return;
+      }
+      const lim = Math.min(10, arr.length);
+      for(let i=0;i<lim;i++){
+        const it = arr[i];
+        const time = new Date(it.at).toLocaleString('id-ID');
+        const li = document.createElement('li');
+        li.innerHTML = `<span>Skor <b>${it.score}</b></span><span class="muted">${time}</span>`;
+        historyList.appendChild(li);
+      }
+    }
+
+    // ====== Overlay helpers ======
+    function showMenu(){
+      menuOverlay.classList.add('show');
+      renderHistory();
+      audioState.textContent = audioOn ? 'On' : 'Off';
+      // efek ringan saat buka menu (opsional):
+      // burstConfetti(menuOverlay, 24);
+    }
+    function hideMenu(){ menuOverlay.classList.remove('show'); }
+    function showGameOver(){
+      goScore.textContent = `Skor: ${Math.floor(score)} • Best: ${best}`;
+      gameoverOverlay.classList.add('show');
+      burstConfetti(gameoverOverlay, 90); // 🎉 konfeti saat game over
+    }
+    function hideGameOver(){ gameoverOverlay.classList.remove('show'); }
+
+    // ====== Event bindings ======
+    btnStart.addEventListener('click', start);
+    btnPlayAgain.addEventListener('click', ()=>{ start(); });
+    btnExit.addEventListener('click', ()=>{ hideGameOver(); showMenu(); });
+
+    btnToggleAudioMenu.addEventListener('click', ()=>{ toggleMute(); });
+    btnClearHistory.addEventListener('click', ()=>{
+      localStorage.removeItem('neonracer.history');
+      renderHistory();
+    });
+
+    // HUD buttons
+    btnRestart.addEventListener('click', ()=>{ start(); });
+    btnPause.addEventListener('click', ()=> togglePause());
+    btnFS.addEventListener('click', ()=> toggleFullscreen());
+    btnMute.addEventListener('click', ()=> toggleMute());
+
+    // Fokus: tap canvas untuk toggle pause (saat in-game saja)
+    canvas.addEventListener('click', ()=>{ if(!menuOverlay.classList.contains('show') && !gameoverOverlay.classList.contains('show')) togglePause(); });
+
+    // Touch pause
+    document.getElementById('pause').addEventListener('click', ()=> togglePause());
+
+    // Audio init on first user gesture
+    window.addEventListener('pointerdown', initAudio, { once:true });
+    window.addEventListener('keydown', initAudio, { once:true });
+
+    // ====== Boot: tampilkan menu ======
+    reset(); draw(); showMenu();
+  </script>
+</body>
+</html>

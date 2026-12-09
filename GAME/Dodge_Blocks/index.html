@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dodge Blocks – HTML Game Starter</title>
+  <style>
+    :root {
+      --bg: #0f1226;
+      --panel: #161a36;
+      --text: #eef1ff;
+      --accent: #7aa2ff;
+      --accent-2: #ff9a7a;
+      --good: #7affc6;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; background: radial-gradient(1200px 800px at 50% -10%, #1b2049, var(--bg));
+      color: var(--text); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, 'Helvetica Neue', Arial;
+      display: grid; place-items: center; padding: 16px;
+    }
+    .wrap {
+      width: min(96vw, 480px); aspect-ratio: 9/16; position: relative;
+      border-radius: 20px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.06);
+      background: linear-gradient(180deg, rgba(255,255,255,.05), transparent 140px);
+    }
+    canvas { width: 100%; height: 100%; display: block; background: transparent; }
+    .hud { position: absolute; inset: 0; pointer-events: none; }
+    .topbar { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; font-weight: 600; letter-spacing: .2px; }
+    .pill { background: rgba(255,255,255,.08); padding: 6px 12px; border-radius: 999px; backdrop-filter: blur(6px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+    .center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 18px; }
+    .panel { background: rgba(0,0,0,.35); border-radius: 16px; padding: 18px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.07); }
+    .title { font-size: 28px; margin: 0 0 8px; }
+    .subtitle { opacity: .85; margin: 0 0 6px; }
+    .btnrow { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+    .btn { pointer-events: auto; cursor: pointer; padding: 10px 14px; border-radius: 12px; border: none; font-weight: 700; letter-spacing: .3px; color: var(--bg); background: var(--accent); box-shadow: 0 6px 18px rgba(122,162,255,.35); }
+    .btn.secondary { background: transparent; color: var(--text); border: 1px solid rgba(255,255,255,.18); }
+    .controls { position: absolute; bottom: 10px; left: 10px; right: 10px; display: flex; gap: 10px; }
+    .ctrl { flex: 1 1 0; pointer-events: auto; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 14px; text-align: center; font-weight: 700; box-shadow: inset 0 0 20px rgba(0,0,0,.2); user-select: none; }
+    .ctrl:active { transform: translateY(1px); }
+    .hidden { display: none; }
+    .badge { font-size: 12px; opacity: .85; margin-top: 6px; }
+    @media (pointer:fine) {
+      .controls { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="gameWrap" aria-label="Dodge Blocks Game">
+    <canvas id="game"></canvas>
+    <div class="hud" aria-live="polite">
+      <div class="topbar">
+        <div class="pill">Skor: <span id="score">0</span></div>
+        <div class="pill">Rekor: <span id="best">0</span></div>
+      </div>
+      <div class="center" id="overlay">
+        <div class="panel" id="panel">
+          <h1 class="title">Dodge Blocks</h1>
+          <p class="subtitle">Hindari balok jatuh selama mungkin!</p>
+          <p class="badge">Keyboard: ← → / A D · Spasi untuk mulai · P untuk jeda</p>
+          <p class="badge">Sentuh: tombol ⇦ ⇨ di bawah · Ketuk layar untuk mulai / ulang</p>
+          <div class="btnrow">
+            <button class="btn" id="startBtn">Mulai</button>
+            <button class="btn secondary" id="howBtn">Cara Main</button>
+          </div>
+        </div>
+      </div>
+      <div class="controls" id="touchCtrls">
+        <div class="ctrl" id="leftBtn" aria-label="Gerak kiri">⇦</div>
+        <div class="ctrl" id="rightBtn" aria-label="Gerak kanan">⇨</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    // --- Canvas setup (fixed logical size, responsive display) ---
+    const W = 360, H = 640; // logical resolution (9:16)
+    const cvs = document.getElementById('game');
+    const ctx = cvs.getContext('2d');
+    cvs.width = W; cvs.height = H;
+
+    // --- DOM refs ---
+    const overlay = document.getElementById('overlay');
+    const panel = document.getElementById('panel');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const startBtn = document.getElementById('startBtn');
+    const howBtn = document.getElementById('howBtn');
+    const leftBtn = document.getElementById('leftBtn');
+    const rightBtn = document.getElementById('rightBtn');
+
+    // --- Game state ---
+    const state = {
+      running: false,
+      paused: false,
+      t: 0,
+      score: 0,
+      best: Number(localStorage.getItem('db_best') || 0),
+      speed: 2.5,
+      spawnEvery: 70,
+      lastSpawn: 0,
+      obstacles: [],
+      inputs: { left: false, right: false },
+    };
+    bestEl.textContent = state.best;
+
+    // --- Player ---
+    const player = {
+      w: 36, h: 18,
+      x: W/2 - 18,
+      y: H - 80,
+      vx: 0,
+      maxSpeed: 4.2,
+      acc: 0.6,
+      fric: 0.85,
+    };
+
+    // --- Utilities ---
+    const R = (min, max) => Math.random() * (max - min) + min;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+    function spawnObstacle() {
+      const laneW = 36;
+      const ow = R(laneW * 1.2, laneW * 2.2);
+      const gap = R(10, 40);
+      const x = R(8, W - ow - 8);
+      const speed = state.speed + R(0.0, 1.4) + state.score * 0.0025;
+      state.obstacles.push({ x, y: -30, w: ow, h: R(14, 26), vy: speed });
+      // Chance to spawn a second small obstacle for variety
+      if (Math.random() < 0.25) {
+        const ow2 = R(14, 26);
+        const x2 = clamp(x + (Math.random() < 0.5 ? -1 : 1) * (ow + gap), 6, W - ow2 - 6);
+        state.obstacles.push({ x: x2, y: -30, w: ow2, h: ow2, vy: speed * R(0.9, 1.15) });
+      }
+    }
+
+    function resetGame() {
+      state.running = true; state.paused = false; state.t = 0; state.score = 0;
+      state.speed = 2.6; state.spawnEvery = 70; state.lastSpawn = 0; state.obstacles.length = 0;
+      player.x = W/2 - player.w/2; player.vx = 0;
+      overlay.classList.add('hidden');
+    }
+
+    function gameOver() {
+      state.running = false;
+      state.best = Math.max(state.best, Math.floor(state.score));
+      localStorage.setItem('db_best', state.best);
+      bestEl.textContent = state.best;
+      panel.innerHTML = `
+        <h1 class="title">Game Over</h1>
+        <p class="subtitle">Skor: <b>${Math.floor(state.score)}</b> · Rekor: <b>${state.best}</b></p>
+        <div class="btnrow">
+          <button class="btn" id="restartBtn">Main lagi</button>
+          <button class="btn secondary" id="menuBtn">Menu</button>
+        </div>`;
+      overlay.classList.remove('hidden');
+      document.getElementById('restartBtn').onclick = () => resetGame();
+      document.getElementById('menuBtn').onclick = () => showMenu();
+    }
+
+    function showMenu() {
+      state.running = false; state.paused = false;
+      panel.innerHTML = `
+        <h1 class="title">Dodge Blocks</h1>
+        <p class="subtitle">Hindari balok jatuh selama mungkin!</p>
+        <p class="badge">Keyboard: ← → / A D · Spasi untuk mulai · P untuk jeda</p>
+        <p class="badge">Sentuh: tombol ⇦ ⇨ di bawah · Ketuk layar untuk mulai / ulang</p>
+        <div class="btnrow">
+          <button class="btn" id="startBtn2">Mulai</button>
+          <button class="btn secondary" id="howBtn2">Cara Main</button>
+        </div>`;
+      overlay.classList.remove('hidden');
+      document.getElementById('startBtn2').onclick = () => resetGame();
+      document.getElementById('howBtn2').onclick = () => alertHow();
+    }
+
+    function alertHow() {
+      alert("Gerakkan pemain ke kiri/kanan untuk menghindari balok.\n\nKeyboard: A/D atau panah kiri/kanan.\nP untuk jeda.\n\nHP: Pakai tombol ⇦ ⇨ di bawah. Ketuk layar untuk mulai/ulang.");
+    }
+
+    // --- Input handling ---
+    const keys = new Set();
+    window.addEventListener('keydown', (e) => {
+      if (["ArrowLeft","ArrowRight"," ","a","d","A","D","p","P"].includes(e.key)) e.preventDefault();
+      keys.add(e.key);
+      if ((e.key === ' ' || e.key === 'Spacebar') && !state.running) resetGame();
+      if ((e.key === 'p' || e.key === 'P') && state.running) state.paused = !state.paused;
+    });
+    window.addEventListener('keyup', (e) => keys.delete(e.key));
+
+    // Touch controls
+    const touchState = { left: false, right: false };
+    function bindTouch(btn, dir) {
+      const down = () => { touchState[dir] = true; };
+      const up = () => { touchState[dir] = false; };
+      btn.addEventListener('touchstart', (e) => { e.preventDefault(); down(); }, { passive: false });
+      btn.addEventListener('touchend', up);
+      btn.addEventListener('touchcancel', up);
+      btn.addEventListener('mousedown', down);
+      btn.addEventListener('mouseup', up);
+      btn.addEventListener('mouseleave', up);
+    }
+    bindTouch(leftBtn, 'left');
+    bindTouch(rightBtn, 'right');
+
+    // Also allow tap anywhere to (re)start
+    document.getElementById('gameWrap').addEventListener('click', () => {
+      if (!state.running) resetGame();
+    });
+
+    startBtn.onclick = () => resetGame();
+    howBtn.onclick = () => alertHow();
+
+    // --- Game loop ---
+    function step(ts) {
+      requestAnimationFrame(step);
+      if (!state.running || state.paused) return draw();
+
+      state.t++;
+      // Progressive difficulty
+      if (state.t % 300 === 0) {
+        state.speed += 0.15;
+        state.spawnEvery = Math.max(38, state.spawnEvery - 2);
+      }
+
+      // Controls
+      const left = keys.has('ArrowLeft') || keys.has('a') || keys.has('A') || touchState.left;
+      const right = keys.has('ArrowRight') || keys.has('d') || keys.has('D') || touchState.right;
+      const dir = (left ? -1 : 0) + (right ? 1 : 0);
+
+      if (dir !== 0) {
+        player.vx += dir * player.acc;
+        player.vx = clamp(player.vx, -player.maxSpeed, player.maxSpeed);
+      } else {
+        player.vx *= player.fric;
+        if (Math.abs(player.vx) < 0.01) player.vx = 0;
+      }
+      player.x = clamp(player.x + player.vx, 6, W - player.w - 6);
+
+      // Spawn obstacles
+      if (state.t - state.lastSpawn > state.spawnEvery) {
+        state.lastSpawn = state.t;
+        spawnObstacle();
+      }
+
+      // Update obstacles
+      for (let i = state.obstacles.length - 1; i >= 0; i--) {
+        const o = state.obstacles[i];
+        o.y += o.vy;
+        // Collision
+        if (rectsIntersect(player, o)) {
+          gameOver();
+          break;
+        }
+        if (o.y > H + 40) state.obstacles.splice(i, 1);
+      }
+
+      // Score by survival time
+      state.score += 0.1 + Math.min(1.2, state.speed * 0.02);
+      scoreEl.textContent = Math.floor(state.score);
+
+      draw();
+    }
+
+    function rectsIntersect(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    // --- Rendering ---
+    function drawBackground() {
+      // nice gradient track with lanes
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#111633');
+      g.addColorStop(1, '#0c1027');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = '#9fb4ff';
+      const lane = 36; let x = 0;
+      while (x < W) {
+        ctx.fillRect(x, 0, 2, H);
+        x += lane;
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawPlayer() {
+      // Ship-like rounded rect
+      const r = 6;
+      ctx.fillStyle = '#7aa2ff';
+      roundRect(ctx, player.x, player.y, player.w, player.h, r, true);
+      // Glow
+      ctx.globalAlpha = 0.25; ctx.fillStyle = '#7aa2ff';
+      roundRect(ctx, player.x - 3, player.y + 2, player.w + 6, player.h + 6, r + 2, true);
+      ctx.globalAlpha = 1;
+    }
+
+    function drawObstacles() {
+      for (const o of state.obstacles) {
+        ctx.fillStyle = '#ff9a7a';
+        roundRect(ctx, o.x, o.y, o.w, o.h, 4, true);
+      }
+    }
+
+    function roundRect(ctx, x, y, w, h, r, fill) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+      if (fill) ctx.fill();
+    }
+
+    function draw() {
+      drawBackground();
+      drawObstacles();
+      drawPlayer();
+
+      // If paused, show indicator
+      if (state.paused && state.running) {
+        ctx.fillStyle = 'rgba(0,0,0,.35)';
+        ctx.fillRect(0,0,W,H);
+        ctx.fillStyle = '#eef1ff';
+        ctx.font = '700 20px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Jeda (P untuk lanjut)', W/2, H/2);
+      }
+    }
+
+    requestAnimationFrame(step);
+  })();
+  </script>
+</body>
+</html>
